@@ -143,7 +143,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
 .prog { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .prog i { display: block; height: 100%; width: 0; background: var(--accent); }
 #pipBox { display: grid; gap: 10px; }
-#vid { width: 100%; aspect-ratio: 2 / 1; max-width: 100%; background: #000; border-radius: 8px; }
+#vid { width: 100%; aspect-ratio: var(--ar, 2 / 1); max-width: 100%; background: #000; border-radius: 8px; }
 .rate { justify-content: space-between; }
 @media (prefers-reduced-motion: reduce) { #controls, #remain { transition: none; } }
 </style>
@@ -202,6 +202,16 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
         <div class="set">
           <label for="rows"><span>悬浮窗里显示几行</span><span id="rowsV"></span></label>
           <input id="rows" type="range" min="2" max="6" step="1">
+        </div>
+        <div class="set">
+          <label for="shape"><span>悬浮窗形状</span></label>
+          <select id="shape" class="btn">
+            <option value="2:1">扁长条 2 : 1</option>
+            <option value="16:9">长方形 16 : 9</option>
+            <option value="4:3">长方形 4 : 3</option>
+            <option value="1:1">正方形 1 : 1</option>
+            <option value="3:4">竖的 3 : 4</option>
+          </select>
         </div>
         <button class="go alt" id="mk" type="button">生成悬浮窗</button>
         <div class="prog" id="prog" hidden><i></i></div>
@@ -463,7 +473,12 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
   /* ---------- 悬浮窗：把稿子做成滚动视频，再画中画浮起来 ---------- */
   S.rows = S.rows || 4;
   bindRange('rows', 'rows', x => x + ' 行');
-  const W = 960, VH = 480, FPS = 30;
+  const SHAPES = { '2:1': [960, 480], '16:9': [960, 540], '4:3': [800, 600], '1:1': [720, 720], '3:4': [600, 800] };
+  S.shape = SHAPES[S.shape] ? S.shape : '2:1';
+  $('shape').value = S.shape;
+  $('shape').onchange = e => { S.shape = e.target.value; saveS(); pipMsg('换了形状，点「生成悬浮窗」重新做一遍。'); };
+  const FPS = 30;
+  let W = 960, VH = 480;
   const vid = $('vid');
   let vidURL = null, baseCpm = S.cpm;
   const pipMsg = t => { $('pipMsg').textContent = t; };
@@ -499,6 +514,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
     for (const c of cfgs) { try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) {} }
     if (!cfg) { pipMsg('这台设备不支持生成视频，用「全屏提词」吧。'); return; }
 
+    [W, VH] = SHAPES[S.shape];
     $('mk').disabled = true; $('prog').hidden = false; $('pipBox').hidden = true;
     const bar = $('prog').firstElementChild;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = VH;
@@ -531,7 +547,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
       if (S.cd && t < lead) {                              // 倒数
         const n = Math.ceil(lead - t);
         ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, VH);
-        ctx.fillStyle = '#e5372b'; ctx.font = '700 260px ' + getComputedStyle(document.body).fontFamily;
+        ctx.fillStyle = '#e5372b'; ctx.font = '700 ' + Math.round(Math.min(W, VH) * 0.55) + 'px ' + getComputedStyle(document.body).fontFamily;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), W / 2, VH / 2);
         ctx.textAlign = 'left'; ctx.font = '600 ' + fsz + 'px ' + getComputedStyle(document.body).fontFamily;
       }
@@ -558,7 +574,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
       await enc.flush(); enc.close(); muxer.finalize();
       if (vidURL) URL.revokeObjectURL(vidURL);
       vidURL = URL.createObjectURL(new Blob([target.buffer], { type: 'video/mp4' }));
-      vid.src = vidURL; vid.load(); baseCpm = S.cpm; vid.playbackRate = 1; showRate();
+      vid.style.setProperty('--ar', W + ' / ' + VH); vid.src = vidURL; vid.load(); baseCpm = S.cpm; vid.playbackRate = 1; showRate();
       bar.style.width = '100%'; $('pipBox').hidden = false;
       pipMsg('好了，约 ' + fmt(scrollSec) + '。点「打开悬浮窗」，再回到相机。悬浮窗里点 ▶ 开始，倒数完开始滚。改了稿子或语速要重新生成。');
     } catch (e) {
