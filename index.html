@@ -217,12 +217,29 @@ summary b { color: var(--fg); font-weight: 600; margin-right: 6px; }
   const SHAPES = { '2:1': [960, 480], '16:9': [960, 540], '4:3': [800, 600], '1:1': [720, 720], '3:4': [600, 800] };
   S.shape = SHAPES[S.shape] ? S.shape : '2:1';
   $('shape').value = S.shape;
-  $('shape').onchange = e => { S.shape = e.target.value; saveS(); showSum(); pipMsg('换了形状，点「生成悬浮窗」重新做一遍。'); };
+  $('shape').onchange = e => { S.shape = e.target.value; saveS(); showSum(); pipMsg('换了形状，先把悬浮窗关掉，再点「生成悬浮窗」重新做一遍。'); };
   showSum();
   const FPS = 30;
   let W = 960, VH = 480;
-  const vid = $('vid');
+  let vid = $('vid');
   let vidURL = null, baseCpm = S.cpm;
+
+  // 每次生成都换一个全新的播放器。苹果手机上同一个播放器换不同尺寸的视频，
+  // 悬浮窗会按上一个视频的尺寸画，多出来的地方变成绿色。
+  async function swapVideo(url) {
+    const old = vid;
+    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); } catch (e) {}
+    try { if (old.webkitPresentationMode === 'picture-in-picture') old.webkitSetPresentationMode('inline'); } catch (e) {}
+    const nv = document.createElement('video');
+    nv.id = 'vid'; nv.muted = true; nv.controls = true; nv.playsInline = true;
+    nv.setAttribute('playsinline', ''); nv.setAttribute('muted', '');
+    nv.style.setProperty('--ar', W + ' / ' + VH);
+    nv.src = url;
+    old.replaceWith(nv);
+    try { old.pause(); old.removeAttribute('src'); old.load(); } catch (e) {}
+    vid = nv;
+    nv.load();
+  }
   const pipMsg = t => { $('pipMsg').textContent = t; };
   const PUNCT = /[，。、；：？！,.;:?!）》」』”’…—]/;
   const FONT = getComputedStyle(document.body).fontFamily;
@@ -314,9 +331,11 @@ summary b { color: var(--fg); font-weight: 600; margin-right: 6px; }
         }
       }
       await enc.flush(); enc.close(); muxer.finalize();
-      if (vidURL) URL.revokeObjectURL(vidURL);
+      const oldURL = vidURL;
       vidURL = URL.createObjectURL(new Blob([target.buffer], { type: 'video/mp4' }));
-      vid.style.setProperty('--ar', W + ' / ' + VH); vid.src = vidURL; vid.load(); baseCpm = S.cpm; vid.playbackRate = 1; showRate();
+      await swapVideo(vidURL);
+      if (oldURL) URL.revokeObjectURL(oldURL);
+      baseCpm = S.cpm; vid.playbackRate = 1; showRate();
       bar.style.width = '100%'; $('pipBox').hidden = false;
       pipMsg('好了，约 ' + fmt(scrollSec) + '。点「打开悬浮窗」，把它拖到屏幕最上面、贴着前置摄像头，再回到相机，点 ▶ 开始。改了稿子或语速要重新生成。');
     } catch (e) {
