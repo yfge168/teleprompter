@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="提词器">
+<meta name="robots" content="noindex">
+<title>提词器</title>
+<style>
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; font-size: 14px; }
+[hidden] { display: none !important; }
+/* Layout: 编辑页左边贴稿、右边调参数；提词页全屏黑底白字，红色录制灯标出念到的那一行 */
+:root {
+  --bg: #f3f4f6;
+  --panel: #ffffff;
+  --fg: #16181d;
+  --muted: #5d6370;
+  --line: #d9dce3;
+  --accent: #d6342a;
+  --accent-fg: #ffffff;
+  --field: #fbfbfc;
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121418; --panel: #1b1e24; --fg: #eceef2; --muted: #9aa0ab; --line: #2e323a;
+  --accent: #ef4c3f; --accent-fg: #ffffff; --field: #15171c; color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #121418; --panel: #1b1e24; --fg: #eceef2; --muted: #9aa0ab; --line: #2e323a;
+  --accent: #ef4c3f; --accent-fg: #ffffff; --field: #15171c; color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- 编辑页 ---------- */
+#edit {
+  max-width: 1120px; margin: 0 auto;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 16px;
+}
+.top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.top h1 { font-size: 22px; margin: 0; letter-spacing: .02em; display: flex; align-items: center; gap: 10px; }
+.tally { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.top p { margin: 0; color: var(--muted); font-size: 13px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 820px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { border: 1px solid var(--line); background: var(--field); border-radius: 8px; padding: 7px 12px; font-size: 14px; }
+.btn:hover { border-color: var(--muted); }
+.note { font-size: 13px; color: var(--muted); }
+.note b { color: var(--fg); font-weight: 600; }
+#script {
+  width: 100%; box-sizing: border-box; min-height: 52vh; resize: vertical;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--field);
+  padding: 14px; font-size: 16px; line-height: 1.75;
+}
+.stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stats strong { color: var(--fg); font-weight: 600; }
+.set { display: grid; gap: 6px; }
+.set label { display: flex; justify-content: space-between; font-size: 14px; }
+.set label span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+.set input[type=range] { width: 100%; accent-color: var(--accent); }
+.set small { color: var(--muted); font-size: 12px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+.go {
+  border: 0; border-radius: 10px; padding: 14px; font-size: 17px; font-weight: 600;
+  background: var(--accent); color: var(--accent-fg); display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.go:hover { filter: brightness(1.06); }
+.keys { font-size: 12px; color: var(--muted); display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; }
+.keys dt { font-family: var(--mono); color: var(--fg); }
+.keys dd { margin: 0; }
+hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
+
+/* ---------- 提词页（固定黑底，和主题无关） ---------- */
+#prompter {
+  position: fixed; inset: 0; z-index: 50; background: #000; color: #f5f5f2;
+  overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none;
+  color-scheme: dark;
+}
+#stage {
+  position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.28) 0, rgba(0,0,0,.4) calc(var(--rl) - 6%), #000 calc(var(--rl) - 1%), #000 78%, rgba(0,0,0,.25) 100%);
+          mask-image: linear-gradient(to bottom, rgba(0,0,0,.28) 0, rgba(0,0,0,.4) calc(var(--rl) - 6%), #000 calc(var(--rl) - 1%), #000 78%, rgba(0,0,0,.25) 100%);
+}
+#stage.mirror { transform: scaleX(-1); }
+#track {
+  position: absolute; left: 0; right: 0; top: var(--rl);
+  margin: 0 auto; width: var(--tw);
+  padding-left: max(24px, env(safe-area-inset-left, 0px));
+  padding-right: max(24px, env(safe-area-inset-right, 0px));
+  box-sizing: border-box; will-change: transform;
+  font-size: var(--fs); line-height: 1.55; font-weight: 600; letter-spacing: .02em;
+}
+#track p { margin: 0 0 .9em; white-space: pre-line; }
+#track .end { color: #6b6b66; font-size: .6em; font-weight: 400; padding-bottom: 40vh; }
+.marker { position: absolute; top: var(--rl); width: 0; height: 0; border-top: 10px solid transparent; border-bottom: 10px solid transparent; margin-top: calc(var(--fs) * .775 - 10px); pointer-events: none; }
+.marker.l { left: max(4px, env(safe-area-inset-left, 0px)); border-left: 14px solid #e5372b; }
+.marker.r { right: max(4px, env(safe-area-inset-right, 0px)); border-right: 14px solid #e5372b; }
+#bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #1d1d1d; }
+#bar i { display: block; height: 100%; width: 0; background: #e5372b; }
+#remain {
+  position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: max(14px, env(safe-area-inset-right, 0px));
+  font: 600 14px var(--mono); color: #8a8a85; font-variant-numeric: tabular-nums; transition: opacity .3s;
+}
+#controls {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 14px max(12px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  background: linear-gradient(to top, rgba(0,0,0,.92) 55%, transparent);
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center;
+  transition: opacity .3s;
+}
+.hide-ui #controls, .hide-ui #remain { opacity: 0; pointer-events: none; }
+.hide-ui { cursor: none; }
+.cb {
+  background: #1f1f1f; border: 1px solid #333; color: #eee; border-radius: 8px;
+  height: 40px; min-width: 40px; padding: 0 12px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.cb:hover { background: #2a2a2a; }
+.cb.on { border-color: #e5372b; color: #fff; }
+.cb.play { background: #e5372b; border-color: #e5372b; color: #fff; min-width: 76px; font-weight: 600; }
+.grp { display: inline-flex; align-items: center; gap: 4px; background: #141414; border: 1px solid #2a2a2a; border-radius: 10px; padding: 3px; }
+.grp .cb { height: 34px; min-width: 34px; border-color: transparent; background: transparent; }
+.grp .val { font: 600 14px var(--mono); color: #ccc; min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+#count {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font: 700 28vmin var(--font); color: #e5372b; background: rgba(0,0,0,.6);
+}
+.pip { display: grid; gap: 10px; }
+.pip-h { font-weight: 600; font-size: 15px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.pip-h span { font-weight: 400; font-size: 12px; color: var(--muted); }
+.go.alt { background: var(--fg); color: var(--bg); }
+.prog { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.prog i { display: block; height: 100%; width: 0; background: var(--accent); }
+#pipBox { display: grid; gap: 10px; }
+#vid { width: 100%; aspect-ratio: 2 / 1; max-width: 100%; background: #000; border-radius: 8px; }
+.rate { justify-content: space-between; }
+@media (prefers-reduced-motion: reduce) { #controls, #remain { transition: none; } }
+</style>
+
+</head>
+<body>
+<main id="edit">
+  <div class="top">
+    <h1><span class="tally" aria-hidden="true"></span>提词器</h1>
+    <p>贴稿 → 调语速 → 开始。手机、平板、电脑都能用，稿子和设置会记在这台设备上。</p>
+  </div>
+
+  <div class="cols">
+    <section class="box" aria-label="稿子">
+      <div class="toolbar">
+        <label class="btn" for="file">打开稿子文件</label>
+        <input id="file" type="file" accept=".md,.txt,text/plain,text/markdown" hidden>
+        <button class="btn" id="clean" type="button">只留逐字稿</button>
+        <button class="btn" id="undo" type="button" hidden>还原</button>
+        <button class="btn" id="clear" type="button">清空</button>
+      </div>
+      <div class="note" id="msg">下面是示例，换成你要拍的稿子：直接粘贴，或打开 .md / .txt 文件。整份稿里有「## 逐字稿」的，会自动只留那一段。</div>
+      <textarea id="script" spellcheck="false" aria-label="逐字稿"></textarea>
+      <div class="stats" aria-live="polite">
+        <span>字数 <strong id="chars">0</strong></span>
+        <span>按当前语速约 <strong id="dur">0:00</strong></span>
+      </div>
+    </section>
+
+    <aside class="box" aria-label="设置">
+      <div class="set">
+        <label for="cpm"><span>语速</span><span id="cpmV"></span></label>
+        <input id="cpm" type="range" min="120" max="480" step="10">
+        <small>口播一般 220–300 字/分。念的时候也能用 ↑ ↓ 调。</small>
+      </div>
+      <div class="set">
+        <label for="fs"><span>字号</span><span id="fsV"></span></label>
+        <input id="fs" type="range" min="24" max="120" step="2">
+      </div>
+      <div class="set">
+        <label for="tw"><span>字宽</span><span id="twV"></span></label>
+        <input id="tw" type="range" min="40" max="100" step="5">
+        <small>窄一点，眼睛移动小，镜头里不容易看出在看稿。</small>
+      </div>
+      <div class="set">
+        <label for="rl"><span>念到哪一行的位置</span><span id="rlV"></span></label>
+        <input id="rl" type="range" min="12" max="55" step="1">
+        <small>离镜头越近越好。手机前置摄像头在上面，就往上调。</small>
+      </div>
+      <label class="check"><input id="mirror" type="checkbox">镜像（提词器玻璃用）</label>
+      <label class="check"><input id="cd" type="checkbox">开始前倒数 3 秒</label>
+      <button class="go" id="start" type="button"><span class="tally" style="background:#fff;box-shadow:none" aria-hidden="true"></span>全屏提词</button>
+      <hr class="sep">
+      <div class="pip" aria-label="悬浮窗">
+        <div class="pip-h">悬浮窗 <span>苹果手机，盖在相机上面</span></div>
+        <div class="set">
+          <label for="rows"><span>悬浮窗里显示几行</span><span id="rowsV"></span></label>
+          <input id="rows" type="range" min="2" max="6" step="1">
+        </div>
+        <button class="go alt" id="mk" type="button">生成悬浮窗</button>
+        <div class="prog" id="prog" hidden><i></i></div>
+        <div class="note" id="pipMsg">按上面的语速把稿子做成一段滚动的视频，再浮在相机上面。要用 Safari 打开这个页面。</div>
+        <div id="pipBox" hidden>
+          <video id="vid" playsinline muted controls></video>
+          <button class="go" id="pipGo" type="button">打开悬浮窗</button>
+          <div class="toolbar rate">
+            <button class="btn" id="rSlow" type="button">慢一点</button>
+            <span id="rV" class="note"></span>
+            <button class="btn" id="rFast" type="button">快一点</button>
+          </div>
+        </div>
+      </div>
+      <hr class="sep">
+      <dl class="keys">
+        <dt>空格</dt><dd>开始 / 暂停（手机上点一下屏幕）</dd>
+        <dt>↑ ↓</dt><dd>快一点 / 慢一点</dd>
+        <dt>← →</dt><dd>往回 / 往前跳两行（翻页笔也行）</dd>
+        <dt>+ −</dt><dd>字号</dd>
+        <dt>滚轮 / 手指拖</dt><dd>手动挪位置</dd>
+        <dt>Home</dt><dd>回到开头</dd>
+        <dt>Esc</dt><dd>回到编辑</dd>
+      </dl>
+    </aside>
+  </div>
+</main>
+
+<div id="prompter" hidden>
+  <div id="stage"><div id="track"></div></div>
+  <div class="marker l"></div><div class="marker r"></div>
+  <div id="bar"><i></i></div>
+  <div id="remain">0:00</div>
+  <div id="controls">
+    <button class="cb" id="pBack" type="button" title="回到编辑 (Esc)">← 编辑</button>
+    <button class="cb" id="pTop" type="button" title="回到开头 (Home)">⏮</button>
+    <button class="cb play" id="pPlay" type="button" title="开始/暂停 (空格)">开始</button>
+    <span class="grp" aria-label="语速">
+      <button class="cb" id="pSlow" type="button" title="慢一点 (↓)">−</button>
+      <span class="val" id="pCpm">260字/分</span>
+      <button class="cb" id="pFast" type="button" title="快一点 (↑)">+</button>
+    </span>
+    <span class="grp" aria-label="字号">
+      <button class="cb" id="pSmall" type="button" title="字小一点 (−)">A−</button>
+      <span class="val" id="pFs">56</span>
+      <button class="cb" id="pBig" type="button" title="字大一点 (+)">A+</button>
+    </span>
+    <button class="cb" id="pMirror" type="button" title="镜像 (M)">镜像</button>
+    <button class="cb" id="pFull" type="button" title="全屏 (F)">全屏</button>
+  </div>
+  <div id="count" hidden>3</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
+<script>
+(() => {
+  const SAMPLE = "这是一段示例，换成你要拍的稿子。\n\n先把稿子粘贴进上面的框，\n或者点「打开稿子文件」。\n\n在电脑或平板上，点「全屏提词」，\n字就会从下往上滚，\n红色小三角指着的，就是你该念的那一行。\n\n在苹果手机上，点「生成悬浮窗」，\n等它做完，再点「打开悬浮窗」，\n回到相机，点悬浮窗里的播放，\n倒数三秒，就开始滚了。\n\n念快了念慢了，用「慢一点」「快一点」调。";
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  const S = Object.assign({ cpm: 260, fs: 56, tw: 80, rl: 30, mirror: false, cd: true }, store.get('tp.settings', {}));
+  const saveS = () => store.set('tp.settings', S);
+
+  /* ---------- 编辑页 ---------- */
+  const ta = $('script');
+  ta.value = store.get('tp.text', SAMPLE);
+  let undoText = null;
+
+  const countChars = t => t.replace(/[\s\p{P}\p{S}]/gu, '').length;
+  const fmt = sec => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+
+  function refreshStats() {
+    const n = countChars(ta.value);
+    $('chars').textContent = n;
+    $('dur').textContent = fmt(n / S.cpm * 60);
+  }
+
+  // 只留「逐字稿」那一段，去掉 markdown 记号
+  function clean(raw) {
+    let t = raw.replace(/\r/g, '');
+    const m = t.match(/^#{1,6}[ \t]*逐字稿.*$/m);
+    if (m) {
+      const rest = t.slice(m.index + m[0].length);
+      const n = rest.search(/^#{1,6}\s/m);
+      t = n >= 0 ? rest.slice(0, n) : rest;
+    }
+    t = t.split('\n')
+      .filter(l => !/^\s*#{1,6}\s/.test(l) && !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l))
+      .map(l => l.replace(/^\s*>\s?/, '').replace(/^\s*[-*+]\s+/, '').replace(/\*\*|__|`/g, ''))
+      .join('\n');
+    return t.replace(/\n{3,}/g, '\n\n').trim();
+  }
+  const looksLikeDoc = t => /^#{1,6}[ \t]*逐字稿/m.test(t);
+
+  function applyClean(note) {
+    const before = ta.value, after = clean(before);
+    if (after === before) { $('msg').textContent = '已经是干净的逐字稿了。'; return; }
+    undoText = before; ta.value = after; $('undo').hidden = false;
+    $('msg').textContent = note || '已只留逐字稿，去掉了标题和记号。不对的话点「还原」。';
+    store.set('tp.text', ta.value); refreshStats();
+  }
+
+  ta.addEventListener('input', () => { store.set('tp.text', ta.value); refreshStats(); $('undo').hidden = true; });
+  ta.addEventListener('paste', () => setTimeout(() => {
+    if (looksLikeDoc(ta.value)) applyClean('贴进来的是整份稿，已只留「逐字稿」那一段。不对的话点「还原」。');
+  }, 0));
+  $('clean').onclick = () => applyClean();
+  $('undo').onclick = () => {
+    if (undoText == null) return;
+    ta.value = undoText; undoText = null; $('undo').hidden = true;
+    $('msg').textContent = '已还原。'; store.set('tp.text', ta.value); refreshStats();
+  };
+  $('clear').onclick = () => { undoText = ta.value; ta.value = ''; $('undo').hidden = false; $('msg').textContent = '已清空，点「还原」能找回。'; store.set('tp.text', ''); refreshStats(); ta.focus(); };
+  $('file').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      ta.value = String(r.result); store.set('tp.text', ta.value);
+      if (looksLikeDoc(ta.value)) applyClean('打开了「' + f.name + '」，只留了逐字稿那一段。');
+      else { $('msg').textContent = '打开了「' + f.name + '」。'; refreshStats(); }
+      e.target.value = '';
+    };
+    r.readAsText(f, 'utf-8');
+  };
+
+  const bindRange = (id, key, label) => {
+    const el = $(id), v = $(id + 'V');
+    el.value = S[key];
+    const show = () => { v.textContent = label(S[key]); };
+    el.addEventListener('input', () => { S[key] = +el.value; show(); saveS(); refreshStats(); });
+    show();
+  };
+  bindRange('cpm', 'cpm', x => x + ' 字/分');
+  bindRange('fs', 'fs', x => x + ' 号');
+  bindRange('tw', 'tw', x => x + '%');
+  bindRange('rl', 'rl', x => '离顶部 ' + x + '%');
+  $('mirror').checked = S.mirror; $('cd').checked = S.cd;
+  $('mirror').onchange = e => { S.mirror = e.target.checked; saveS(); };
+  $('cd').onchange = e => { S.cd = e.target.checked; saveS(); };
+  refreshStats();
+
+  /* ---------- 提词页 ---------- */
+  const P = $('prompter'), stage = $('stage'), track = $('track');
+  let pos = 0, H = 1, chars = 1, playing = false, last = 0, raf = 0, hideT = 0, cdT = 0, wake = null;
+
+  const pps = () => (S.cpm / 60) * (H / chars);   // 每秒滚多少像素
+  function applyLook() {
+    P.style.setProperty('--fs', S.fs + 'px');
+    P.style.setProperty('--tw', S.tw + '%');
+    P.style.setProperty('--rl', S.rl + '%');
+    stage.classList.toggle('mirror', S.mirror);
+    $('pMirror').classList.toggle('on', S.mirror);
+    $('pCpm').textContent = S.cpm + '字/分';
+    $('pFs').textContent = S.fs;
+  }
+  function measure(keepRatio) {
+    const ratio = H > 0 ? pos / H : 0;
+    const endEl = track.querySelector('.end');
+    H = Math.max(1, (endEl ? endEl.offsetTop : track.offsetHeight));
+    if (keepRatio) pos = ratio * H;
+    draw();
+  }
+  function draw() {
+    pos = Math.min(Math.max(0, pos), H);
+    track.style.transform = 'translate3d(0,' + (-pos) + 'px,0)';
+    $('bar').firstElementChild.style.width = (pos / H * 100) + '%';
+    $('remain').textContent = fmt((H - pos) / pps());
+  }
+  function loop(ts) {
+    if (!playing) return;
+    const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0; last = ts;
+    pos += pps() * dt;
+    if (pos >= H) { pos = H; draw(); setPlay(false); return; }
+    draw(); raf = requestAnimationFrame(loop);
+  }
+  function setPlay(on) {
+    clearCountdown();
+    playing = on; $('pPlay').textContent = on ? '暂停' : (pos >= H ? '重来' : '开始');
+    cancelAnimationFrame(raf);
+    if (on) { if (pos >= H) pos = 0; last = 0; raf = requestAnimationFrame(loop); pokeUI(); }
+    else { P.classList.remove('hide-ui'); clearTimeout(hideT); }
+  }
+  function clearCountdown() { clearInterval(cdT); cdT = 0; $('count').hidden = true; }
+  function startWithCountdown() {
+    if (!S.cd) return setPlay(true);
+    let n = 3; const c = $('count'); c.textContent = n; c.hidden = false;
+    cdT = setInterval(() => { n--; if (n <= 0) { clearCountdown(); setPlay(true); } else c.textContent = n; }, 1000);
+  }
+  function toggle() { if (cdT) return clearCountdown(); playing ? setPlay(false) : startWithCountdown(); }
+  function pokeUI() {
+    P.classList.remove('hide-ui'); clearTimeout(hideT);
+    if (playing) hideT = setTimeout(() => P.classList.add('hide-ui'), 2500);
+  }
+  const lineH = () => S.fs * 1.55;
+  const nudge = k => { pos += k * lineH(); draw(); };
+  const speed = d => { S.cpm = Math.min(480, Math.max(120, S.cpm + d)); $('cpm').value = S.cpm; $('cpmV').textContent = S.cpm + ' 字/分'; saveS(); applyLook(); draw(); refreshStats(); };
+  const size = d => { S.fs = Math.min(120, Math.max(24, S.fs + d)); $('fs').value = S.fs; $('fsV').textContent = S.fs + ' 号'; saveS(); applyLook(); measure(true); };
+
+  async function lockScreen() {
+    try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
+  }
+  document.addEventListener('visibilitychange', () => { if (!P.hidden && document.visibilityState === 'visible') lockScreen(); });
+
+  function render(text) {
+    track.textContent = '';
+    text.replace(/\r/g, '').split(/\n\s*\n/).map(s => s.trim()).filter(Boolean).forEach(s => {
+      const p = document.createElement('p'); p.textContent = s; track.appendChild(p);
+    });
+    const end = document.createElement('p'); end.className = 'end'; end.textContent = '— 念完了 —'; track.appendChild(end);
+  }
+
+  function openPrompter() {
+    const text = ta.value.trim();
+    if (!text) { $('msg').textContent = '先把稿子贴进来。'; ta.focus(); return; }
+    chars = Math.max(1, countChars(text));
+    render(text); applyLook();
+    P.hidden = false; document.body.style.overflow = 'hidden';
+    pos = 0; requestAnimationFrame(() => { measure(false); setPlay(false); });
+    lockScreen();
+  }
+  function closePrompter() {
+    setPlay(false); P.hidden = true; document.body.style.overflow = '';
+    try { wake && wake.release(); } catch (e) {} wake = null;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  $('start').onclick = openPrompter;
+  $('pBack').onclick = closePrompter;
+  $('pTop').onclick = () => { setPlay(false); pos = 0; draw(); };
+  $('pPlay').onclick = toggle;
+  $('pSlow').onclick = () => speed(-10);
+  $('pFast').onclick = () => speed(10);
+  $('pSmall').onclick = () => size(-4);
+  $('pBig').onclick = () => size(4);
+  $('pMirror').onclick = () => { S.mirror = !S.mirror; $('mirror').checked = S.mirror; saveS(); applyLook(); };
+  $('pFull').onclick = () => {
+    const d = document;
+    if (d.fullscreenElement) d.exitFullscreen().catch(() => {});
+    else if (d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(() => { $('pFull').textContent = '全屏不可用'; });
+    else $('pFull').textContent = '全屏不可用';
+  };
+  window.addEventListener('resize', () => { if (!P.hidden) measure(true); });
+
+  // 手指拖 / 点一下
+  let down = null;
+  stage.addEventListener('pointerdown', e => { down = { y: e.clientY, t: Date.now(), moved: false, p: pos }; stage.setPointerCapture(e.pointerId); pokeUI(); });
+  stage.addEventListener('pointermove', e => {
+    if (!down) { pokeUI(); return; }
+    const dy = e.clientY - down.y;
+    if (Math.abs(dy) > 6) down.moved = true;
+    if (down.moved) { pos = down.p - dy; draw(); }
+  });
+  stage.addEventListener('pointerup', () => { if (down && !down.moved && Date.now() - down.t < 400) toggle(); down = null; });
+  stage.addEventListener('pointercancel', () => { down = null; });
+  P.addEventListener('mousemove', pokeUI);
+  P.addEventListener('wheel', e => { e.preventDefault(); pos += e.deltaY; draw(); pokeUI(); }, { passive: false });
+
+  /* ---------- 悬浮窗：把稿子做成滚动视频，再画中画浮起来 ---------- */
+  S.rows = S.rows || 4;
+  bindRange('rows', 'rows', x => x + ' 行');
+  const W = 960, VH = 480, FPS = 30;
+  const vid = $('vid');
+  let vidURL = null, baseCpm = S.cpm;
+  const pipMsg = t => { $('pipMsg').textContent = t; };
+  const PUNCT = /[，。、；：？！,.;:?!）》」』”’…—]/;
+
+  function wrapLines(ctx, text, maxW) {
+    const out = [];
+    text.replace(/\r/g, '').split(/\n\s*\n/).map(s => s.trim()).filter(Boolean).forEach(p => {
+      p.split('\n').forEach(src => {
+        src = src.trim(); if (!src) return;
+        let cur = '';
+        for (const ch of src) {
+          const test = cur + ch;
+          if (cur && ctx.measureText(test).width > maxW) {
+            if (PUNCT.test(ch)) { out.push({ t: test }); cur = ''; } else { out.push({ t: cur }); cur = ch; }
+          } else cur = test;
+        }
+        if (cur) out.push({ t: cur });
+      });
+      if (out.length) out[out.length - 1].gap = true;
+    });
+    return out;
+  }
+
+  async function makeVideo() {
+    const text = ta.value.trim();
+    if (!text) { pipMsg('先把稿子贴进来。'); return; }
+    if (!('VideoEncoder' in window) || !window.Mp4Muxer) {
+      pipMsg('这个浏览器做不了。要用 iPhone 上的 Safari（iOS 16.4 以上）或电脑上的 Chrome 打开这个页面。'); return;
+    }
+    const cfgs = ['avc1.42001f', 'avc1.4d401f', 'avc1.640028'].map(codec => ({ codec, width: W, height: VH, bitrate: 1500000, framerate: FPS }));
+    let cfg = null;
+    for (const c of cfgs) { try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) {} }
+    if (!cfg) { pipMsg('这台设备不支持生成视频，用「全屏提词」吧。'); return; }
+
+    $('mk').disabled = true; $('prog').hidden = false; $('pipBox').hidden = true;
+    const bar = $('prog').firstElementChild;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = VH;
+    const ctx = cv.getContext('2d');
+    const LH = VH / S.rows, fsz = Math.round(LH / 1.45), padX = 40, readY = Math.round(VH * 0.22);
+    ctx.font = '600 ' + fsz + 'px ' + getComputedStyle(document.body).fontFamily;
+    const lines = wrapLines(ctx, text, W - padX * 2);
+    let y = 0; lines.forEach(l => { l.y = y; y += LH + (l.gap ? LH * 0.35 : 0); });
+    const total = Math.max(1, lines.length ? lines[lines.length - 1].y : 1);
+    const lead = S.cd ? 3 : 1, tail = 2;
+    const scrollSec = Math.max(1, countChars(text) / S.cpm * 60);
+    const frames = Math.ceil((lead + scrollSec + tail) * FPS);
+
+    const draw = t => {
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, VH);
+      const off = Math.min(total, Math.max(0, (t - lead) / scrollSec * total));
+      ctx.fillStyle = '#f5f5f2'; ctx.textBaseline = 'top';
+      for (const l of lines) {
+        const yy = readY + l.y - off;
+        if (yy < -LH || yy > VH) continue;
+        ctx.fillText(l.t, padX, yy + (LH - fsz) / 2);
+      }
+      const g = ctx.createLinearGradient(0, 0, 0, readY);   // 念过的压暗
+      g.addColorStop(0, 'rgba(0,0,0,.75)'); g.addColorStop(1, 'rgba(0,0,0,.35)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, readY - 2);
+      ctx.fillStyle = '#e5372b';                           // 念到这一行的红三角
+      const my = readY + LH / 2;
+      ctx.beginPath(); ctx.moveTo(6, my - 12); ctx.lineTo(24, my); ctx.lineTo(6, my + 12); ctx.fill();
+      ctx.fillRect(0, 0, W * Math.min(1, Math.max(0, (t - lead) / scrollSec)), 5);
+      if (S.cd && t < lead) {                              // 倒数
+        const n = Math.ceil(lead - t);
+        ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, VH);
+        ctx.fillStyle = '#e5372b'; ctx.font = '700 260px ' + getComputedStyle(document.body).fontFamily;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), W / 2, VH / 2);
+        ctx.textAlign = 'left'; ctx.font = '600 ' + fsz + 'px ' + getComputedStyle(document.body).fontFamily;
+      }
+    };
+
+    try {
+      const target = new Mp4Muxer.ArrayBufferTarget();
+      const muxer = new Mp4Muxer.Muxer({ target, video: { codec: 'avc', width: W, height: VH }, fastStart: 'in-memory' });
+      let err = null;
+      const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { err = e; } });
+      enc.configure(cfg);
+      for (let i = 0; i < frames; i++) {
+        if (err) throw err;
+        draw(i / FPS);
+        const f = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+        enc.encode(f, { keyFrame: i % (FPS * 2) === 0 }); f.close();
+        if (i % 15 === 0) {
+          bar.style.width = (i / frames * 100) + '%';
+          pipMsg('正在生成… ' + Math.round(i / frames * 100) + '%');
+          while (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 5));
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+      await enc.flush(); enc.close(); muxer.finalize();
+      if (vidURL) URL.revokeObjectURL(vidURL);
+      vidURL = URL.createObjectURL(new Blob([target.buffer], { type: 'video/mp4' }));
+      vid.src = vidURL; vid.load(); baseCpm = S.cpm; vid.playbackRate = 1; showRate();
+      bar.style.width = '100%'; $('pipBox').hidden = false;
+      pipMsg('好了，约 ' + fmt(scrollSec) + '。点「打开悬浮窗」，再回到相机。悬浮窗里点 ▶ 开始，倒数完开始滚。改了稿子或语速要重新生成。');
+    } catch (e) {
+      pipMsg('生成失败：' + (e && e.message ? e.message : e) + '。可以先用「全屏提词」。');
+    } finally {
+      $('mk').disabled = false; setTimeout(() => { $('prog').hidden = true; }, 600);
+    }
+  }
+  $('mk').onclick = makeVideo;
+
+  function showRate() { $('rV').textContent = '现在 ' + Math.round(baseCpm * vid.playbackRate) + ' 字/分'; }
+  const rate = d => { vid.playbackRate = Math.min(2, Math.max(0.5, Math.round((vid.playbackRate + d) * 10) / 10)); showRate(); };
+  $('rSlow').onclick = () => rate(-0.1);
+  $('rFast').onclick = () => rate(0.1);
+  $('pipGo').onclick = () => {
+    try {
+      if (vid.webkitSupportsPresentationMode && vid.webkitSupportsPresentationMode('picture-in-picture')) {
+        vid.webkitSetPresentationMode('picture-in-picture');
+      } else if (document.pictureInPictureEnabled && vid.requestPictureInPicture) {
+        vid.requestPictureInPicture().catch(e => pipMsg('打不开悬浮窗：' + e.message + '。点视频右下角的画中画按钮试试。'));
+      } else {
+        pipMsg('这里打不开悬浮窗。点视频上的画中画按钮试试；不行的话，用 Safari 直接打开这个页面。');
+      }
+    } catch (e) { pipMsg('打不开悬浮窗：' + e.message); }
+  };
+
+  document.addEventListener('keydown', e => {
+    if (P.hidden) return;
+    if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); }
+    const k = e.key;
+    if (k === ' ' || k === 'Enter' || k === 'k') { e.preventDefault(); toggle(); }
+    else if (k === 'ArrowUp') { e.preventDefault(); speed(10); }
+    else if (k === 'ArrowDown') { e.preventDefault(); speed(-10); }
+    else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); nudge(-2); }
+    else if (k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); nudge(2); }
+    else if (k === '+' || k === '=') size(4);
+    else if (k === '-' || k === '_') size(-4);
+    else if (k === 'Home') { pos = 0; draw(); }
+    else if (k === 'm' || k === 'M') $('pMirror').click();
+    else if (k === 'f' || k === 'F') $('pFull').click();
+    else if (k === 'Escape') closePrompter();
+    else return;
+    pokeUI();
+  });
+})();
+</script>
+
+</body>
+</html>
