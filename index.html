@@ -5,155 +5,303 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="提词器">
+<meta name="theme-color" content="#f1f2f4">
 <meta name="robots" content="noindex">
 <title>提词器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&display=swap">
 <style>
-/* Layout: 手机一栏：贴稿 → 生成 → 打开悬浮窗；设置平时收起来 */
+/* Layout: 手机一栏，三个样子（贴稿 / 生成中 / 做好了）轮流显示，设置从底下弹出 */
 :root {
-  --bg: #f3f4f6; --panel: #ffffff; --fg: #16181d; --muted: #5d6370; --line: #d9dce3;
-  --accent: #d6342a; --accent-fg: #ffffff; --field: #fbfbfc;
+  --bg: #f1f2f4; --card: #ffffff; --ink: #15171c; --muted: #5d6370; --line: #dfe1e6;
+  --soft: #f7f8fa; --chip: #f1f2f4; --red: #cf2f29; --red-soft: #fff5f4; --red-ink: #b0261f;
   --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  --num: "DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) { :root {
-  --bg: #121418; --panel: #1b1e24; --fg: #eceef2; --muted: #9aa0ab; --line: #2e323a;
-  --accent: #ef4c3f; --field: #15171c; color-scheme: dark;
-} }
+* { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px var(--font); }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); -webkit-text-size-adjust: 100%; }
 button, input, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button, label[for] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.num { font-family: var(--num); font-weight: 500; }
 
-main {
-  max-width: 640px; margin: 0 auto; padding-block: 18px 40px;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-  display: grid; gap: 14px;
+#app { max-width: 480px; margin: 0 auto; }
+.view {
+  min-height: 100dvh; display: flex; flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);
 }
-h1 { font-size: 21px; margin: 0; display: flex; align-items: center; gap: 10px; }
-.tally { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-.box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.btn { border: 1px solid var(--line); background: var(--field); border-radius: 8px; padding: 7px 12px; font-size: 14px; }
-.note { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.bar { padding: 14px 8px 10px 20px; display: flex; align-items: center; justify-content: space-between; min-height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: .02em; }
+.tally { width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 4px rgba(207,47,41,.16); }
+.icon { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; display: grid; place-items: center; }
+.icon:disabled { opacity: .35; }
+
+.pill {
+  margin: 0 16px 12px; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); text-align: left;
+}
+.pill b { color: var(--ink); font-weight: 500; }
+
+.card { background: var(--card); border-radius: 18px; }
+.editor { margin: 0 16px; padding: 14px; flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 360px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lbl { font-size: 15px; font-weight: 700; padding-left: 4px; }
+.tools { display: flex; gap: 4px; }
+.tool { height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--chip); font-size: 14px; display: inline-flex; align-items: center; }
+.tool.ghost { background: transparent; color: var(--muted); }
 #script {
-  width: 100%; box-sizing: border-box; min-height: 42vh; resize: vertical;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--field);
-  padding: 12px; font-size: 16px; line-height: 1.75;
+  flex: 1; min-height: 260px; width: 100%; resize: none; border: 0; border-radius: 12px; background: var(--soft);
+  padding: 14px; font-size: 16px; line-height: 1.85;
 }
-.stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.stats strong { color: var(--fg); font-weight: 600; }
-.go {
-  border: 0; border-radius: 10px; padding: 14px; font-size: 17px; font-weight: 600;
-  background: var(--accent); color: var(--accent-fg); width: 100%;
+#script:focus { outline: 2px solid var(--line); outline-offset: 0; }
+.foot { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 0 4px; font-size: 13px; color: var(--muted); }
+.foot .left { display: flex; gap: 8px; align-items: baseline; min-width: 0; flex-wrap: wrap; }
+.foot .stats { display: flex; gap: 12px; white-space: nowrap; }
+.foot .stats b { color: var(--ink); }
+.link { border: 0; background: none; padding: 0; color: var(--red-ink); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+
+.dock { padding: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; }
+.primary { height: 56px; width: 100%; border: 0; border-radius: 14px; font-size: 17px; font-weight: 700; letter-spacing: .04em; color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.primary.ink { background: var(--ink); }
+.primary.red { background: var(--red); height: 60px; border-radius: 16px; font-size: 18px; }
+.primary:active { transform: scale(.99); }
+.cap { margin: 0; text-align: center; font-size: 12.5px; color: var(--muted); }
+.cap.err { color: var(--red-ink); }
+
+/* 生成中 */
+.dim { margin: 0 16px; padding: 18px; flex: 1; opacity: .45; overflow: hidden; min-height: 200px; }
+.dim .lbl { padding: 0; display: block; margin-bottom: 10px; }
+.dim p { margin: 0; font-size: 16px; line-height: 1.85; white-space: pre-line; max-height: 300px; overflow: hidden; }
+.progress-card { margin: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+#slot { border-radius: 10px; overflow: hidden; background: #000; }
+#slot canvas { display: block; width: 100%; height: auto; }
+.prow { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; font-weight: 700; }
+.track { height: 6px; border-radius: 3px; background: #e6e8ec; overflow: hidden; }
+.track i { display: block; height: 100%; width: 0; background: var(--red); border-radius: 3px; }
+
+/* 做好了 */
+.back { height: 44px; padding: 0 12px 0 4px; border: 0; background: none; display: flex; align-items: center; gap: 4px; font-size: 15px; }
+.ready-bar { padding-left: 8px; padding-right: 20px; }
+.ready-bar .dur { font-size: 13px; color: var(--muted); }
+.ready-bar .dur b { color: var(--ink); }
+.head2 { padding: 4px 20px 0; }
+.head2 h2 { margin: 0; font-size: 24px; font-weight: 700; }
+.head2 p { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.stage { margin: 16px 16px 0; border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 10px 30px rgba(21,23,28,.18); }
+.preview { display: block; width: 100%; aspect-ratio: var(--ar, 2 / 1); max-width: 100%; max-height: 52vh; background: #000; }
+.ready-actions { padding: 20px 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.speed { margin: 14px 16px 0; padding: 6px; display: flex; align-items: center; justify-content: space-between; }
+.speed button { width: 56px; height: 48px; border: 0; border-radius: 12px; background: var(--chip); font-size: 22px; }
+.speed div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.speed small { font-size: 12px; color: var(--muted); }
+.speed span { font-size: 15px; }
+.speed span b { font-size: 18px; }
+.tips { margin: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)); padding: 16px; display: flex; gap: 16px; align-items: center; }
+.phone { width: 84px; height: 150px; flex: none; border: 2px solid var(--ink); border-radius: 18px; position: relative; background: var(--soft); }
+.phone::before { content: ""; position: absolute; left: 50%; top: 6px; width: 26px; height: 8px; margin-left: -13px; border-radius: 4px; background: var(--ink); }
+.phone .strip { position: absolute; left: 5px; right: 5px; top: 18px; height: 34px; border-radius: 5px; background: #000; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 6px; }
+.phone .strip i { display: block; height: 3px; border-radius: 2px; background: #f5f5f2; }
+.tips ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.55; }
+
+/* 设置 */
+#sheet { position: fixed; inset: 0; z-index: 20; }
+.scrim { position: absolute; inset: 0; background: rgba(21,23,28,.45); opacity: 0; transition: opacity .2s; }
+.panel {
+  position: absolute; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; max-height: 92dvh; overflow-y: auto;
+  background: var(--card); border-radius: 24px 24px 0 0;
+  padding: 10px max(20px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 22px; transform: translateY(100%); transition: transform .25s ease;
 }
-.go.alt { background: var(--fg); color: var(--bg); }
-.go:disabled { opacity: .5; }
-.prog { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.prog i { display: block; height: 100%; width: 0; background: var(--accent); }
-#vid { width: 100%; aspect-ratio: var(--ar, 2 / 1); max-width: 100%; background: #000; border-radius: 8px; }
-.rate { justify-content: space-between; }
-details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-summary { padding: 12px 14px; cursor: pointer; font-size: 14px; color: var(--muted); }
-summary b { color: var(--fg); font-weight: 600; margin-right: 6px; }
-.sets { padding: 0 14px 14px; display: grid; gap: 14px; }
-.set { display: grid; gap: 6px; }
-.set label { display: flex; justify-content: space-between; font-size: 14px; }
-.set label span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
-.set input { width: 100%; accent-color: var(--accent); }
-.set small { color: var(--muted); font-size: 12px; }
-.check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+#sheet.open .scrim { opacity: 1; }
+#sheet.open .panel { transform: none; }
+.grab { width: 40px; height: 5px; border-radius: 3px; background: #d5d8de; align-self: center; }
+.ph { display: flex; align-items: center; justify-content: space-between; margin-top: -8px; }
+.ph h2 { margin: 0; font-size: 20px; }
+.ph span { font-size: 13px; color: var(--muted); }
+.field { display: flex; flex-direction: column; gap: 10px; }
+.fl { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; font-weight: 500; }
+.fl .v { font-weight: 400; font-size: 14px; }
+.fl .v b { font-size: 18px; }
+.field input[type=range] { width: 100%; height: 28px; margin: 0; accent-color: var(--red); }
+.scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.hint { font-size: 12px; color: var(--muted); }
+.seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; background: var(--chip); border-radius: 12px; padding: 4px; }
+.seg button { height: 44px; border: 0; border-radius: 9px; background: transparent; font-family: var(--num); font-size: 16px; }
+.seg button[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 3px rgba(21,23,28,.15); }
+.shapes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.shapes button { border: 2px solid transparent; border-radius: 12px; background: var(--chip); padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; color: #3d424c; }
+.shapes button .box { height: 40px; display: flex; align-items: center; }
+.shapes button .box i { display: block; border-radius: 3px; background: var(--ink); }
+.shapes button[aria-pressed="true"] { border-color: var(--red); background: var(--red-soft); color: var(--red-ink); font-weight: 700; }
+.switch { min-height: 44px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 500; }
+.switch input { appearance: none; -webkit-appearance: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: #d5d8de; position: relative; transition: background .2s; flex: none; }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .2s; }
+.switch input:checked { background: var(--red); }
+.switch input:checked::after { left: 23px; }
+@media (prefers-reduced-motion: reduce) { .panel, .scrim, .switch input, .switch input::after { transition: none; } }
 </style>
 </head>
 <body>
-<main>
-  <h1><span class="tally" aria-hidden="true"></span>提词器</h1>
+<div id="app">
 
-  <section class="box" aria-label="稿子">
-    <div class="toolbar">
-      <label class="btn" for="file">打开稿子文件</label>
-      <input id="file" type="file" accept=".md,.txt,text/plain,text/markdown" hidden>
-      <button class="btn" id="clean" type="button">只留逐字稿</button>
-      <button class="btn" id="undo" type="button" hidden>还原</button>
-      <button class="btn" id="clear" type="button">清空</button>
-    </div>
-    <div class="note" id="msg">一句一行，换话题空一行。整份稿里有「## 逐字稿」的，粘贴进来会自动只留那一段。</div>
-    <textarea id="script" spellcheck="false" aria-label="逐字稿"></textarea>
-    <div class="stats" aria-live="polite">
-      <span>字数 <strong id="chars">0</strong></span>
-      <span>约 <strong id="dur">0:00</strong></span>
+  <!-- 1 贴稿 -->
+  <section class="view" id="vEdit">
+    <header class="bar">
+      <div class="brand"><span class="tally" aria-hidden="true"></span><h1>提词器</h1></div>
+      <button class="icon" id="openSet" type="button" aria-label="设置">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+    </header>
+    <button class="pill" id="sumBtn" type="button" aria-label="打开设置">
+      <span id="sum"></span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <section class="card editor" aria-label="稿子">
+      <div class="row">
+        <label class="lbl" for="script">稿子</label>
+        <div class="tools">
+          <button class="tool" id="paste" type="button">粘贴</button>
+          <label class="tool" for="file">打开文件</label>
+          <input id="file" type="file" accept=".md,.txt,text/plain,text/markdown" hidden>
+          <button class="tool ghost" id="clear" type="button">清空</button>
+        </div>
+      </div>
+      <textarea id="script" spellcheck="false" autocomplete="off"></textarea>
+      <div class="foot">
+        <span class="left"><span id="msg">一句一行，换话题空一行</span><button class="link" id="undo" type="button" hidden>还原</button></span>
+        <span class="stats" aria-live="polite"><span>字数 <b class="num" id="chars">0</b></span><span>约 <b class="num" id="dur">0:00</b></span></span>
+      </div>
+    </section>
+    <div class="dock">
+      <button class="primary ink" id="mk" type="button">生成悬浮窗</button>
+      <p class="cap" id="cap"></p>
     </div>
   </section>
 
-  <section class="box" aria-label="悬浮窗">
-    <button class="go alt" id="mk" type="button">生成悬浮窗</button>
-    <div class="prog" id="prog" hidden><i></i></div>
-    <div class="note" id="pipMsg">按设置里的语速，把稿子做成一段滚动的视频，再浮在相机上面。要用 Safari 打开。</div>
-    <div id="pipBox" hidden style="display:grid;gap:10px">
-      <video id="vid" playsinline muted controls></video>
-      <button class="go" id="pipGo" type="button">打开悬浮窗</button>
-      <div class="toolbar rate">
-        <button class="btn" id="rSlow" type="button">慢一点</button>
-        <span id="rV" class="note"></span>
-        <button class="btn" id="rFast" type="button">快一点</button>
-      </div>
-    </div>
+  <!-- 2 生成中 -->
+  <section class="view" id="vGen" hidden>
+    <header class="bar">
+      <div class="brand"><span class="tally" aria-hidden="true"></span><h1>提词器</h1></div>
+      <button class="icon" type="button" aria-label="设置" disabled>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+    </header>
+    <section class="card dim" aria-hidden="true"><span class="lbl">稿子</span><p id="genText"></p></section>
+    <section class="card progress-card">
+      <div id="slot"></div>
+      <div class="prow"><span>正在生成</span><span class="num" id="pct">0%</span></div>
+      <div class="track" role="progressbar" aria-label="生成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="track"><i></i></div>
+      <p class="cap" style="text-align:left">做的时候别切出去，不然会停。</p>
+    </section>
   </section>
 
-  <details>
-    <summary><b>设置</b><span id="sum"></span></summary>
-    <div class="sets">
-      <div class="set">
-        <label for="cpm"><span>语速</span><span id="cpmV"></span></label>
-        <input id="cpm" type="range" min="120" max="480" step="10">
-        <small>口播一般 220–300 字/分。</small>
-      </div>
-      <div class="set">
-        <label for="rows"><span>悬浮窗里显示几行</span><span id="rowsV"></span></label>
-        <input id="rows" type="range" min="2" max="6" step="1">
-        <small>行越少字越大。</small>
-      </div>
-      <div class="set">
-        <label for="shape"><span>悬浮窗形状</span></label>
-        <select id="shape" class="btn">
-          <option value="2:1">扁长条 2 : 1（推荐）</option>
-          <option value="16:9">长方形 16 : 9</option>
-          <option value="4:3">长方形 4 : 3</option>
-          <option value="1:1">正方形 1 : 1</option>
-          <option value="3:4">竖的 3 : 4</option>
-        </select>
-        <small>扁长条贴在摄像头下面，眼睛离镜头最近，挡的画面也最少。</small>
-      </div>
-      <label class="check"><input id="cd" type="checkbox">开始前倒数 3 秒</label>
+  <!-- 3 做好了 -->
+  <section class="view" id="vReady" hidden>
+    <header class="bar ready-bar">
+      <button class="back" id="back" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        改稿子
+      </button>
+      <span class="dur">约 <b class="num" id="rDur">0:00</b></span>
+    </header>
+    <div class="head2">
+      <h2>做好了</h2>
+      <p>悬浮窗就是下面这条，打开后会浮在所有 App 上面。</p>
     </div>
-  </details>
-</main>
+    <div class="stage"><video id="vid" class="preview" playsinline muted controls></video></div>
+    <div class="ready-actions">
+      <button class="primary red" id="pipGo" type="button">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="11" y="11" width="8" height="6" rx="1" fill="currentColor"/></svg>
+        打开悬浮窗
+      </button>
+      <p class="cap err" id="pipMsg" hidden></p>
+    </div>
+    <div class="card speed" role="group" aria-label="语速">
+      <button id="rSlow" type="button" aria-label="慢一点">−</button>
+      <div><small>语速</small><span><b class="num" id="rV">260</b> 字/分</span></div>
+      <button id="rFast" type="button" aria-label="快一点">+</button>
+    </div>
+    <div class="card tips">
+      <div class="phone" aria-hidden="true"><div class="strip"><i style="width:80%"></i><i style="width:65%"></i><i style="width:72%;background:#8a8a85"></i></div></div>
+      <ol>
+        <li>把悬浮窗拖到最上面，贴着前置摄像头</li>
+        <li>两根手指张开能放大</li>
+        <li id="step3">回到相机，点悬浮窗里的 ▶，倒数 3 秒开始滚</li>
+      </ol>
+    </div>
+  </section>
+</div>
+
+<!-- 设置 -->
+<div id="sheet" hidden>
+  <div class="scrim" id="scrim"></div>
+  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="ph"><h2 id="setTitle">设置</h2><span>调一次就记住了</span></div>
+    <div class="field">
+      <div class="fl"><label for="cpm">语速</label><span class="v"><b class="num" id="cpmV">260</b> 字/分</span></div>
+      <input id="cpm" type="range" min="120" max="480" step="10">
+      <div class="scale"><span>慢 120</span><span>口播一般 220–300</span><span>快 480</span></div>
+    </div>
+    <div class="field">
+      <span class="fl" id="rowsL">悬浮窗里显示几行</span>
+      <div class="seg" role="group" aria-labelledby="rowsL" id="rows">
+        <button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6">6</button>
+      </div>
+      <span class="hint">行越少，字越大</span>
+    </div>
+    <div class="field">
+      <span class="fl" id="shapeL">悬浮窗形状</span>
+      <div class="shapes" role="group" aria-labelledby="shapeL" id="shapes">
+        <button type="button" data-v="2:1"><span class="box"><i style="width:44px;height:22px"></i></span>扁长条</button>
+        <button type="button" data-v="16:9"><span class="box"><i style="width:44px;height:25px"></i></span>16:9</button>
+        <button type="button" data-v="4:3"><span class="box"><i style="width:40px;height:30px"></i></span>4:3</button>
+        <button type="button" data-v="1:1"><span class="box"><i style="width:34px;height:34px"></i></span>正方形</button>
+        <button type="button" data-v="3:4"><span class="box"><i style="width:30px;height:40px"></i></span>竖的</button>
+      </div>
+      <span class="hint">推荐扁长条：贴在摄像头下面，眼睛离镜头最近，挡的画面最少</span>
+    </div>
+    <label class="switch" for="cd">开始前倒数 3 秒<input id="cd" type="checkbox" role="switch"></label>
+    <button class="primary ink" id="closeSet" type="button">好了</button>
+  </section>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
 <script>
 (() => {
-  const SAMPLE = "这是一段示例，换成你要拍的稿子。\n\n一句一行，\n换个话题，就空一行。\n\n点「生成悬浮窗」，\n等它做完，再点「打开悬浮窗」。\n把悬浮窗拖到屏幕最上面，\n贴着前置摄像头。\n\n回到相机，点悬浮窗里的播放，\n倒数三秒，就开始滚了。\n念快了念慢了，回来点「慢一点」「快一点」。";
+  const SAMPLE = "这是一段示例，换成你要拍的稿子。\n\n一句一行，\n换个话题，就空一行。\n\n点下面的「生成悬浮窗」，\n做好了，再点「打开悬浮窗」。\n把悬浮窗拖到屏幕最上面，\n贴着前置摄像头。\n\n回到相机，点悬浮窗里的播放，\n倒数三秒，就开始滚了。";
   const $ = id => document.getElementById(id);
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
-  const S = Object.assign({ cpm: 260, rows: 4, cd: true }, store.get('tp.settings', {}));
+  const SHAPES = { '2:1': [960, 480], '16:9': [960, 540], '4:3': [800, 600], '1:1': [720, 720], '3:4': [600, 800] };
+  const SHAPE_NAME = { '2:1': '扁长条', '16:9': '16:9', '4:3': '4:3', '1:1': '正方形', '3:4': '竖的' };
+  const S = Object.assign({ cpm: 260, rows: 4, shape: '2:1', cd: true }, store.get('tp.settings', {}));
+  if (!SHAPES[S.shape]) S.shape = '2:1';
+  S.rows = Math.min(6, Math.max(2, +S.rows || 4));
   const saveS = () => store.set('tp.settings', S);
 
+  const countChars = t => t.replace(/[\s\p{P}\p{S}]/gu, '').length;
+  const fmt = sec => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+
+  /* ---------- 切换样子 ---------- */
+  const views = { edit: $('vEdit'), gen: $('vGen'), ready: $('vReady') };
+  function go(name) {
+    for (const k in views) views[k].hidden = k !== name;
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- 稿子 ---------- */
   const ta = $('script');
   ta.value = store.get('tp.text', SAMPLE);
   let undoText = null;
-  const countChars = t => t.replace(/[\s\p{P}\p{S}]/gu, '').length;
-  const fmt = sec => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
-  const SHAPE_NAME = { '2:1': '扁长条', '16:9': '16:9', '4:3': '4:3', '1:1': '正方形', '3:4': '竖的' };
-  const showSum = () => { $('sum').textContent = S.cpm + ' 字/分 · ' + S.rows + ' 行 · ' + (SHAPE_NAME[S.shape] || '扁长条') + (S.cd ? ' · 倒数' : ''); };
-  function refreshStats() {
-    const n = countChars(ta.value);
-    $('chars').textContent = n; $('dur').textContent = fmt(n / S.cpm * 60);
-  }
+  const HINT = '一句一行，换话题空一行';
+  const msg = (t, canUndo) => { $('msg').textContent = t; $('undo').hidden = !canUndo; };
 
   function clean(raw) {
     let t = raw.replace(/\r/g, '');
@@ -170,77 +318,97 @@ summary b { color: var(--fg); font-weight: 600; margin-right: 6px; }
     return t.replace(/\n{3,}/g, '\n\n').trim();
   }
   const looksLikeDoc = t => /^#{1,6}[ \t]*逐字稿/m.test(t);
-  function applyClean(note) {
-    const before = ta.value, after = clean(before);
-    if (after === before) { $('msg').textContent = '已经是干净的逐字稿了。'; return; }
-    undoText = before; ta.value = after; $('undo').hidden = false;
-    $('msg').textContent = note || '已只留逐字稿，去掉了标题和记号。不对的话点「还原」。';
-    store.set('tp.text', ta.value); refreshStats();
+
+  function setText(t, note) {
+    undoText = ta.value;
+    const doc = looksLikeDoc(t);
+    ta.value = doc ? clean(t) : t;
+    msg(doc ? '整份稿只留了「逐字稿」那一段' : note, true);
+    changed();
   }
-  ta.addEventListener('input', () => { store.set('tp.text', ta.value); refreshStats(); $('undo').hidden = true; });
+  function changed() { store.set('tp.text', ta.value); refresh(); }
+
+  ta.addEventListener('input', () => { msg(HINT, false); changed(); });
   ta.addEventListener('paste', () => setTimeout(() => {
-    if (looksLikeDoc(ta.value)) applyClean('贴进来的是整份稿，已只留「逐字稿」那一段。不对的话点「还原」。');
+    if (looksLikeDoc(ta.value)) { undoText = null; ta.value = clean(ta.value); msg('整份稿只留了「逐字稿」那一段', false); changed(); }
   }, 0));
-  $('clean').onclick = () => applyClean();
+  $('paste').onclick = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (!t || !t.trim()) throw new Error('empty');
+      setText(t, '已粘贴');
+    } catch (e) { ta.focus(); msg('长按框里，选「粘贴」', false); }
+  };
+  $('clear').onclick = () => { undoText = ta.value; ta.value = ''; msg('已清空', true); changed(); ta.focus(); };
   $('undo').onclick = () => {
     if (undoText == null) return;
-    ta.value = undoText; undoText = null; $('undo').hidden = true;
-    $('msg').textContent = '已还原。'; store.set('tp.text', ta.value); refreshStats();
+    ta.value = undoText; undoText = null; msg('已还原', false); changed();
   };
-  $('clear').onclick = () => { undoText = ta.value; ta.value = ''; $('undo').hidden = false; $('msg').textContent = '已清空，点「还原」能找回。'; store.set('tp.text', ''); refreshStats(); ta.focus(); };
   $('file').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
     const r = new FileReader();
-    r.onload = () => {
-      ta.value = String(r.result); store.set('tp.text', ta.value);
-      if (looksLikeDoc(ta.value)) applyClean('打开了「' + f.name + '」，只留了逐字稿那一段。');
-      else { $('msg').textContent = '打开了「' + f.name + '」。'; refreshStats(); }
-      e.target.value = '';
-    };
+    r.onload = () => { setText(String(r.result), '打开了「' + f.name + '」'); e.target.value = ''; };
     r.readAsText(f, 'utf-8');
   };
 
-  const bindRange = (id, key, label) => {
-    const el = $(id), v = $(id + 'V');
-    el.value = S[key];
-    const show = () => { v.textContent = label(S[key]); showSum(); };
-    el.addEventListener('input', () => { S[key] = +el.value; show(); saveS(); refreshStats(); });
-    show();
-  };
-  bindRange('cpm', 'cpm', x => x + ' 字/分');
-  bindRange('rows', 'rows', x => x + ' 行');
-  $('cd').checked = S.cd;
-  $('cd').onchange = e => { S.cd = e.target.checked; saveS(); showSum(); };
-  refreshStats();
+  /* ---------- 设置 ---------- */
+  const sheet = $('sheet');
+  function openSheet() {
+    sheet.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => sheet.classList.add('open')));
+    setTimeout(() => $('closeSet').focus({ preventScroll: true }), 50);
+  }
+  function closeSheet() {
+    sheet.classList.remove('open');
+    setTimeout(() => { sheet.hidden = true; }, 260);
+  }
+  $('openSet').onclick = openSheet;
+  $('sumBtn').onclick = openSheet;
+  $('closeSet').onclick = closeSheet;
+  $('scrim').onclick = closeSheet;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
 
-  /* ---------- 悬浮窗：把稿子做成滚动视频，再画中画浮起来 ---------- */
-  const SHAPES = { '2:1': [960, 480], '16:9': [960, 540], '4:3': [800, 600], '1:1': [720, 720], '3:4': [600, 800] };
-  S.shape = SHAPES[S.shape] ? S.shape : '2:1';
-  $('shape').value = S.shape;
-  $('shape').onchange = e => { S.shape = e.target.value; saveS(); showSum(); pipMsg('换了形状，先把悬浮窗关掉，再点「生成悬浮窗」重新做一遍。'); };
-  showSum();
+  const cpmEl = $('cpm');
+  cpmEl.value = S.cpm;
+  cpmEl.addEventListener('input', () => { S.cpm = +cpmEl.value; saveS(); refresh(); });
+  $('rows').addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]'); if (!b) return;
+    S.rows = +b.dataset.v; saveS(); refresh();
+  });
+  $('shapes').addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]'); if (!b) return;
+    S.shape = b.dataset.v; saveS(); refresh();
+  });
+  $('cd').checked = S.cd;
+  $('cd').onchange = e => { S.cd = e.target.checked; saveS(); refresh(); };
+
+  /* ---------- 页面上的字跟着设置走 ---------- */
+  let vidURL = null, genKey = null, baseCpm = S.cpm;
+  const keyNow = () => JSON.stringify([ta.value.trim(), S.cpm, S.rows, S.shape, S.cd]);
+
+  function refresh() {
+    const n = countChars(ta.value);
+    $('chars').textContent = n;
+    $('dur').textContent = fmt(n / S.cpm * 60);
+    $('sum').innerHTML = '<b class="num">' + S.cpm + '</b> 字/分 · ' + S.rows + ' 行 · ' + SHAPE_NAME[S.shape] + (S.cd ? ' · 倒数 3 秒' : '');
+    $('cpmV').textContent = S.cpm;
+    for (const b of $('rows').children) b.setAttribute('aria-pressed', String(+b.dataset.v === S.rows));
+    for (const b of $('shapes').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.shape));
+    const cap = $('cap'); cap.classList.remove('err');
+    if (vidURL && genKey === keyNow()) {
+      $('mk').textContent = '打开做好的悬浮窗';
+      cap.textContent = '稿子和设置都没改，不用重新生成';
+    } else {
+      $('mk').textContent = '生成悬浮窗';
+      cap.textContent = '按 ' + S.cpm + ' 字/分做成一段滚动视频，再浮在相机上面';
+    }
+  }
+  const capErr = t => { const c = $('cap'); c.textContent = t; c.classList.add('err'); };
+  refresh();
+
+  /* ---------- 生成：把稿子画成滚动视频 ---------- */
   const FPS = 30;
   let W = 960, VH = 480;
-  let vid = $('vid');
-  let vidURL = null, baseCpm = S.cpm;
-
-  // 每次生成都换一个全新的播放器。苹果手机上同一个播放器换不同尺寸的视频，
-  // 悬浮窗会按上一个视频的尺寸画，多出来的地方变成绿色。
-  async function swapVideo(url) {
-    const old = vid;
-    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); } catch (e) {}
-    try { if (old.webkitPresentationMode === 'picture-in-picture') old.webkitSetPresentationMode('inline'); } catch (e) {}
-    const nv = document.createElement('video');
-    nv.id = 'vid'; nv.muted = true; nv.controls = true; nv.playsInline = true;
-    nv.setAttribute('playsinline', ''); nv.setAttribute('muted', '');
-    nv.style.setProperty('--ar', W + ' / ' + VH);
-    nv.src = url;
-    old.replaceWith(nv);
-    try { old.pause(); old.removeAttribute('src'); old.load(); } catch (e) {}
-    vid = nv;
-    nv.load();
-  }
-  const pipMsg = t => { $('pipMsg').textContent = t; };
   const PUNCT = /[，。、；：？！,.;:?!）》」』”’…—]/;
   const FONT = getComputedStyle(document.body).fontFamily;
 
@@ -265,19 +433,25 @@ summary b { color: var(--fg); font-weight: 600; margin-right: 6px; }
 
   async function makeVideo() {
     const text = ta.value.trim();
-    if (!text) { pipMsg('先把稿子贴进来。'); return; }
+    if (!text) { capErr('先把稿子贴进来'); ta.focus(); return; }
+    if (vidURL && genKey === keyNow()) { go('ready'); return; }
     if (!('VideoEncoder' in window) || !window.Mp4Muxer) {
-      pipMsg('这个浏览器做不了。要用 iPhone 上的 Safari（iOS 16.4 以上）打开这个页面。'); return;
+      capErr('这个浏览器做不了。要用 iPhone 上的 Safari（iOS 16.4 以上）打开'); return;
     }
+    [W, VH] = SHAPES[S.shape];
     const cfgs = ['avc1.42001f', 'avc1.4d401f', 'avc1.640028'].map(codec => ({ codec, width: W, height: VH, bitrate: 1500000, framerate: FPS }));
     let cfg = null;
     for (const c of cfgs) { try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) {} }
-    if (!cfg) { pipMsg('这台设备不支持生成视频。'); return; }
+    if (!cfg) { capErr('这台设备不支持生成视频'); return; }
 
-    [W, VH] = SHAPES[S.shape];
-    $('mk').disabled = true; $('prog').hidden = false; $('pipBox').hidden = true;
-    const bar = $('prog').firstElementChild;
+    const key = keyNow();
+    $('genText').textContent = text;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = VH;
+    $('slot').replaceChildren(cv);
+    const bar = $('track').firstElementChild;
+    const setPct = p => { $('pct').textContent = p + '%'; bar.style.width = p + '%'; $('track').setAttribute('aria-valuenow', p); };
+    setPct(0); go('gen');
+
     const ctx = cv.getContext('2d');
     const LH = VH / S.rows, fsz = Math.round(LH / 1.45), padX = 40, readY = Math.round(VH * 0.22);
     const textFont = '600 ' + fsz + 'px ' + FONT;
@@ -324,42 +498,63 @@ summary b { color: var(--fg); font-weight: 600; margin-right: 6px; }
         const f = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
         enc.encode(f, { keyFrame: i % (FPS * 2) === 0 }); f.close();
         if (i % 15 === 0) {
-          bar.style.width = (i / frames * 100) + '%';
-          pipMsg('正在生成… ' + Math.round(i / frames * 100) + '%');
+          setPct(Math.round(i / frames * 100));
           while (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 5));
           await new Promise(r => setTimeout(r, 0));
         }
       }
       await enc.flush(); enc.close(); muxer.finalize();
+      setPct(100);
       const oldURL = vidURL;
       vidURL = URL.createObjectURL(new Blob([target.buffer], { type: 'video/mp4' }));
       await swapVideo(vidURL);
       if (oldURL) URL.revokeObjectURL(oldURL);
-      baseCpm = S.cpm; vid.playbackRate = 1; showRate();
-      bar.style.width = '100%'; $('pipBox').hidden = false;
-      pipMsg('好了，约 ' + fmt(scrollSec) + '。点「打开悬浮窗」，把它拖到屏幕最上面、贴着前置摄像头，再回到相机，点 ▶ 开始。改了稿子或语速要重新生成。');
+      genKey = key; baseCpm = S.cpm; vid.playbackRate = 1;
+      $('rDur').textContent = fmt(scrollSec);
+      $('step3').textContent = S.cd ? '回到相机，点悬浮窗里的 ▶，倒数 3 秒开始滚' : '回到相机，点悬浮窗里的 ▶，就开始滚';
+      $('pipMsg').hidden = true;
+      showRate(); refresh(); go('ready');
     } catch (e) {
-      pipMsg('生成失败：' + (e && e.message ? e.message : e));
-    } finally {
-      $('mk').disabled = false; setTimeout(() => { $('prog').hidden = true; }, 600);
+      go('edit'); capErr('生成失败：' + (e && e.message ? e.message : e));
     }
   }
   $('mk').onclick = makeVideo;
+  $('back').onclick = () => { go('edit'); refresh(); };
 
-  function showRate() { $('rV').textContent = '现在 ' + Math.round(baseCpm * vid.playbackRate) + ' 字/分'; }
+  /* ---------- 悬浮窗 ---------- */
+  let vid = $('vid');
+  // 每次生成都换一个全新的播放器。苹果手机上同一个播放器换不同尺寸的视频，
+  // 悬浮窗会按上一个视频的尺寸画，多出来的地方变成绿色。
+  async function swapVideo(url) {
+    const old = vid;
+    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); } catch (e) {}
+    try { if (old.webkitPresentationMode === 'picture-in-picture') old.webkitSetPresentationMode('inline'); } catch (e) {}
+    const nv = document.createElement('video');
+    nv.id = 'vid'; nv.className = 'preview'; nv.muted = true; nv.controls = true; nv.playsInline = true;
+    nv.setAttribute('playsinline', ''); nv.setAttribute('muted', '');
+    nv.style.setProperty('--ar', W + ' / ' + VH);
+    nv.src = url;
+    old.replaceWith(nv);
+    try { old.pause(); old.removeAttribute('src'); old.load(); } catch (e) {}
+    vid = nv;
+    nv.load();
+  }
+  function showRate() { $('rV').textContent = Math.round(baseCpm * vid.playbackRate); }
   const rate = d => { vid.playbackRate = Math.min(2, Math.max(0.5, Math.round((vid.playbackRate + d) * 10) / 10)); showRate(); };
   $('rSlow').onclick = () => rate(-0.1);
   $('rFast').onclick = () => rate(0.1);
+  const pipErr = t => { $('pipMsg').textContent = t; $('pipMsg').hidden = false; };
   $('pipGo').onclick = () => {
+    $('pipMsg').hidden = true;
     try {
       if (vid.webkitSupportsPresentationMode && vid.webkitSupportsPresentationMode('picture-in-picture')) {
         vid.webkitSetPresentationMode('picture-in-picture');
       } else if (document.pictureInPictureEnabled && vid.requestPictureInPicture) {
-        vid.requestPictureInPicture().catch(e => pipMsg('打不开悬浮窗：' + e.message + '。点视频上的画中画按钮试试。'));
+        vid.requestPictureInPicture().catch(e => pipErr('打不开悬浮窗：' + e.message + '。点视频上的画中画按钮试试'));
       } else {
-        pipMsg('这里打不开悬浮窗。点视频上的画中画按钮试试；还不行就去「设置 → 通用 → 画中画」打开。');
+        pipErr('这里打不开悬浮窗。去「设置 → 通用 → 画中画」看看开没开');
       }
-    } catch (e) { pipMsg('打不开悬浮窗：' + e.message); }
+    } catch (e) { pipErr('打不开悬浮窗：' + e.message); }
   };
 })();
 </script>
